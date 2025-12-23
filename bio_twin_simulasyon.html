@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bio-Twin: Akıllı Hava Temizleme Simülasyonu</title>
+    <style>
+        :root {
+            --twin-yellow: #ffcc00;
+            --twin-blue: #00aaff;
+            --purple-led: #9b59b6;
+            --dark-road: #2c3e50;
+            --btn-start: #27ae60;
+            --btn-stop: #c0392b;
+            --btn-reset: #2980b9;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #2d3436; /* Koyu laboratuvar arka planı */
+            margin: 0;
+            padding: 0;
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            overflow: hidden;
+        }
+
+        /* Ölçeklenebilir Kapsayıcı */
+        #app-scaler {
+            transform-origin: center center;
+            transition: transform 0.2s;
+            width: 1000px;  
+            height: 780px; /* Biraz yükseklik arttı */
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background-color: #f4f7f6;
+            border-radius: 20px;
+            box-shadow: 0 0 50px rgba(0,0,0,0.5);
+            position: relative;
+        }
+
+        h1 { color: #2c3e50; margin: 10px 0 5px 0; font-size: 28px; }
+        
+        /* Buton Grubu */
+        .btn-group {
+            display: flex;
+            gap: 15px;
+            margin-bottom: 15px;
+            z-index: 10;
+        }
+
+        .ctrl-btn {
+            padding: 10px 25px;
+            border: none;
+            border-radius: 8px;
+            font-size: 15px;
+            font-weight: bold;
+            color: white;
+            cursor: pointer;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.2);
+            transition: transform 0.1s, opacity 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        
+        .ctrl-btn:active { transform: scale(0.95); }
+        .ctrl-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+        
+        #btnStart { background-color: var(--btn-start); }
+        #btnStop { background-color: var(--btn-stop); }
+        #btnReset { background-color: var(--btn-reset); }
+
+        /* Ana Sahne */
+        .container {
+            display: flex;
+            gap: 60px;
+            align-items: center;
+            padding: 20px;
+            position: relative;
+            margin-top: 10px;
+        }
+
+        /* --- TWIN MODÜLLERİ --- */
+        .twin-module {
+            width: 110px; height: 110px; border-radius: 12px; display: flex; flex-direction: column;
+            align-items: center; justify-content: center; font-size: 13px; font-weight: bold;
+            position: relative; box-shadow: 0 5px 10px rgba(0,0,0,0.2); border: 3px solid white;
+            z-index: 2;
+        }
+        .twin-module::after {
+            content: ''; position: absolute; bottom: -6px; width: 60%; height: 6px;
+            background: #ccc; border-radius: 0 0 6px 6px; border: 1px solid #999;
+        }
+        .module-yellow { background-color: var(--twin-yellow); color: #333; }
+        .module-blue { background-color: var(--twin-blue); color: white; }
+        .module-purple { background-color: #8e44ad; color: white; }
+
+        .sensor-eyes { display: flex; gap: 8px; margin-bottom: 5px; background: #222; padding: 4px; border-radius: 15px; }
+        .eye { width: 20px; height: 20px; background: silver; border-radius: 50%; border: 1px solid #555; background: radial-gradient(circle at 30% 30%, #fff, #555); }
+
+        .fan-casing { width: 65px; height: 65px; background: #222; border-radius: 5px; display:flex; align-items:center; justify-content:center; margin-bottom:5px; }
+        .fan-blades { width: 55px; height: 55px; border-radius: 50%; border: 1px solid #555; background: conic-gradient(from 0deg, #666 0deg 45deg, transparent 45deg 90deg, #666 90deg 135deg, transparent 135deg 180deg, #666 180deg 225deg, transparent 225deg 270deg, #666 270deg 315deg, transparent 315deg 360deg); opacity: 0.9; }
+        .led-bulb { width: 30px; height: 30px; background-color: #444; border-radius: 50%; border: 2px solid white; margin-bottom:5px; transition:0.3s; }
+        .led-on { background-color: #e056fd; box-shadow: 0 0 30px 15px #e056fd; }
+
+        @keyframes spin { 100% { transform: rotate(360deg); } }
+        .spinning-fast { animation: spin 0.1s linear infinite; }
+        .spinning-slow { animation: spin 2s linear infinite; }
+
+        /* --- TANK --- */
+        .bio-reactor {
+            width: 140px; height: 280px; 
+            background: linear-gradient(to bottom, #85e3ff 0%, #009944 30%, #004d22 100%);
+            border-radius: 50px / 15px; border-left: 3px solid rgba(255,255,255,0.4); border-right: 3px solid rgba(0,0,0,0.1);
+            position: relative; overflow: hidden; box-shadow: 0 15px 30px rgba(0,0,0,0.3); transition: filter 0.5s;
+        }
+        .reactor-off { filter: grayscale(80%) brightness(0.7); }
+
+        .bubbles { position: absolute; bottom: 0; left: 0; width: 100%; height: 100%; }
+        .bubble { width: 10px; height: 10px; background: rgba(255,255,255,0.7); border-radius: 50%; position: absolute; bottom: -20px; }
+        @keyframes bubble-rise { 0% { transform: translateY(0); opacity: 0; } 20% { opacity: 1; } 100% { transform: translateY(-290px); opacity: 0; } }
+
+        .wire { position: absolute; height: 5px; z-index: 0; border-radius: 3px; }
+
+        /* --- TRAFİK --- */
+        .road-scene {
+            position: relative; width: 140px; height: 200px; background: var(--dark-road); margin-top: 15px; border-radius: 8px;
+            display: flex; flex-direction: column; align-items: center; border: 4px solid #34495e; overflow: hidden; padding-top: 10px;
+        }
+        .road-lines-container { position:absolute; height:100%; width: 100%; display: flex; justify-content: center; z-index: 0; }
+        .road-line-dashed { height:100%; border-left:5px dashed rgba(255,255,255,0.5); }
+        .car-icon { 
+            font-size: 36px; z-index: 1; transform: rotate(90deg); filter: drop-shadow(0px -3px 2px rgba(0,0,0,0.5));
+            transition: margin 0.5s ease; margin-bottom: 5px; animation: driving 0.2s infinite alternate;
+        }
+        @keyframes driving { from { transform: rotate(90deg) translateX(0px); } to { transform: rotate(90deg) translateX(1px); } }
+
+        /* --- KONTROLLER --- */
+        .controls {
+            margin-top: 10px; background: white; padding: 20px; border-radius: 15px; width: 800px; text-align: center;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.05); transition: opacity 0.3s;
+        }
+        .controls-disabled { opacity: 0.5; pointer-events: none; }
+        input[type=range] { width: 100%; margin: 15px 0; accent-color: var(--twin-blue); cursor: pointer; height: 10px; }
+
+        .dashboard-grid { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 15px; margin-top: 15px; }
+        .metric-card { background: #f8f9fa; padding: 12px; border-radius: 8px; border: 1px solid #eee; }
+        .metric-title { font-size: 12px; color: #777; text-transform: uppercase; letter-spacing: 1px; }
+        .metric-value { font-size: 20px; font-weight: bold; color: #333; margin-top: 5px; }
+        .status-badge { padding: 5px 12px; border-radius: 4px; color: white; font-size: 13px; display:inline-block; }
+        .bg-green { background: #27ae60; } .bg-red { background: #e74c3c; } .bg-gray { background: #7f8c8d; }
+
+    </style>
+</head>
+<body>
+
+    <div id="app-scaler">
+        <h1>BIO-TWIN SİMÜLASYONU</h1>
+        <p style="color:#777; font-size:14px; margin-top:0;">Trafik Yoğunluğuna Duyarlı Otonom Hava Temizleme Sistemi</p>
+
+        <div class="btn-group">
+            <button id="btnStart" class="ctrl-btn" onclick="startSystem()">
+                <span>▶</span> BAŞLAT
+            </button>
+            <button id="btnStop" class="ctrl-btn" onclick="stopSystem()" disabled>
+                <span>■</span> DURDUR
+            </button>
+            <button id="btnReset" class="ctrl-btn" onclick="resetSystem()">
+                <span>↻</span> SIFIRLA
+            </button>
+        </div>
+
+        <div class="container">
+            <div style="display:flex; flex-direction:column; align-items:center;">
+                <div class="twin-module module-yellow">
+                    <div class="sensor-eyes">
+                        <div class="eye"></div><div class="eye"></div>
+                    </div>
+                    MESAFE
+                </div>
+                <div class="road-scene" id="roadScene">
+                    <div class="road-lines-container">
+                        <div class="road-line-dashed"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="wire" style="width: 100px; left: 160px; top: 90px; background: orange;"></div>
+
+            <div class="bio-reactor reactor-off" id="reactor">
+                <div class="bubbles" id="bubbleContainer"></div>
+            </div>
+
+            <div class="wire" style="width: 100px; right: 160px; top: 70px; background: #3498db;"></div>
+            <div class="wire" style="width: 100px; right: 160px; top: 120px; background: #9b59b6;"></div>
+
+            <div style="display:flex; flex-direction:column; gap: 30px;">
+                <div class="twin-module module-blue">
+                    <div class="fan-casing">
+                        <div class="fan-blades" id="fanBlade"></div>
+                    </div>
+                    FAN
+                </div>
+                <div class="twin-module module-purple">
+                    <div class="led-bulb" id="ledBulb"></div>
+                    LED
+                </div>
+            </div>
+        </div>
+
+        <div class="controls controls-disabled" id="controlPanel">
+            <div style="display:flex; justify-content:space-between; font-size:12px; color:#888;">
+                <span>▲ ÇOK YOĞUN TRAFİK (0 cm)</span>
+                <span>▼ TRAFİK YOK (50 cm)</span>
+            </div>
+            <input type="range" id="distanceSlider" min="0" max="50" value="45" step="1">
+
+            <div class="dashboard-grid">
+                <div class="metric-card">
+                    <div class="metric-title">Algılanan Mesafe</div>
+                    <div class="metric-value" style="color:var(--twin-blue);"><span id="distanceVal">--</span> cm</div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-title">Sistem Durumu</div>
+                    <div class="metric-value" style="font-size:14px; margin-top:8px;">
+                        <span id="statusBadge" class="status-badge bg-gray">KAPALI</span>
+                    </div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-title">Fan Gücü</div>
+                    <div class="metric-value" id="fanPowerVal">0%</div>
+                </div>
+                <div class="metric-card" style="border-color:#2ecc71; background:#f0fff4;">
+                    <div class="metric-title" style="color:#27ae60;">Temizlenen Hava</div>
+                    <div class="metric-value" style="color:#27ae60;">
+                        <span id="cleanAirCounter">0.00</span> m³
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // DEĞİŞKENLER
+        let isSystemRunning = false;
+        let isHighTraffic = false;
+        let totalCleanedAir = 0.0;
+        let cleaningInterval = null;
+        const DEFAULT_DISTANCE = 45; // Başlangıç mesafesi (Sakin)
+
+        // DOM Elemanları
+        const scaler = document.getElementById('app-scaler');
+        const btnStart = document.getElementById('btnStart');
+        const btnStop = document.getElementById('btnStop');
+        const controlPanel = document.getElementById('controlPanel');
+        const slider = document.getElementById('distanceSlider');
+        const distDisplay = document.getElementById('distanceVal');
+        const fan = document.getElementById('fanBlade');
+        const led = document.getElementById('ledBulb');
+        const reactor = document.getElementById('reactor');
+        const statusBadge = document.getElementById('statusBadge');
+        const fanPowerDisplay = document.getElementById('fanPowerVal');
+        const cleanAirDisplay = document.getElementById('cleanAirCounter');
+        const roadScene = document.getElementById('roadScene');
+        const bubbleContainer = document.getElementById('bubbleContainer');
+
+        // ÖLÇEKLEME
+        function scaleApp() {
+            const scale = Math.min(window.innerWidth / 1000, window.innerHeight / 780) * 0.95; 
+            scaler.style.transform = `scale(${scale})`;
+        }
+        window.addEventListener('resize', scaleApp);
+        scaleApp();
+
+        // --- KONTROL FONKSİYONLARI ---
+        function startSystem() {
+            isSystemRunning = true;
+            btnStart.disabled = true;
+            btnStop.disabled = false;
+            controlPanel.classList.remove('controls-disabled');
+            reactor.classList.remove('reactor-off');
+            if (cleaningInterval) clearInterval(cleaningInterval);
+            cleaningInterval = setInterval(updateAirCounter, 100);
+            updateSimulation(parseInt(slider.value));
+        }
+
+        function stopSystem() {
+            isSystemRunning = false;
+            btnStart.disabled = false;
+            btnStop.disabled = true;
+            controlPanel.classList.add('controls-disabled');
+            reactor.classList.add('reactor-off');
+            if (cleaningInterval) clearInterval(cleaningInterval);
+            
+            fan.classList.remove('spinning-slow', 'spinning-fast');
+            led.classList.remove('led-on');
+            bubbleContainer.innerHTML = '';
+            
+            statusBadge.innerText = "KAPALI";
+            statusBadge.className = "status-badge bg-gray";
+            fanPowerDisplay.innerText = "0%";
+            fanPowerDisplay.style.color = "#333";
+            distDisplay.innerText = "--";
+        }
+
+        function resetSystem() {
+            stopSystem(); // Önce durdur
+            
+            // Değerleri sıfırla
+            totalCleanedAir = 0.0;
+            cleanAirDisplay.innerText = "0.00";
+            
+            // Slider'ı başlangıca al
+            slider.value = DEFAULT_DISTANCE;
+            
+            // Trafiği başlangıca al (Sadece 1 araba kalsın)
+            updateTraffic(DEFAULT_DISTANCE);
+        }
+
+        // --- SİMÜLASYON ---
+        function updateAirCounter() {
+            if (!isSystemRunning) return;
+            let increment = isHighTraffic ? 0.05 : 0.005;
+            totalCleanedAir += increment;
+            cleanAirDisplay.innerText = totalCleanedAir.toFixed(2);
+        }
+
+        function createBubbles(mode) {
+            bubbleContainer.innerHTML = ''; 
+            if (!isSystemRunning) return;
+            let count = mode === 'fast' ? 30 : 8;
+            let duration = mode === 'fast' ? '0.6s' : '3s';
+            for(let i=0; i<count; i++) {
+                let b = document.createElement('div');
+                b.className = 'bubble';
+                b.style.left = Math.random() * 90 + '%';
+                b.style.animation = `bubble-rise ${duration} infinite linear`;
+                b.style.animationDelay = Math.random() * 2 + 's';
+                let size = Math.random() * 6 + 4;
+                b.style.width = size + 'px'; b.style.height = size + 'px';
+                bubbleContainer.appendChild(b);
+            }
+        }
+
+        function updateTraffic(distance) {
+            const oldCars = document.querySelectorAll('.car-icon');
+            oldCars.forEach(c => c.remove());
+            let carCount = 1;
+            if (distance < 15) carCount = 5;      
+            else if (distance < 30) carCount = 3; 
+            else if (distance > 40) carCount = 1;
+
+            for(let i=0; i<carCount; i++) {
+                let c = document.createElement('div');
+                c.className = 'car-icon'; c.innerText = '🚗';
+                let hue = Math.floor(Math.random()*360);
+                c.style.filter = `hue-rotate(${hue}deg) drop-shadow(0px -2px 1px rgba(0,0,0,0.3))`;
+                let offsetX = (Math.random() * 20) - 10;
+                c.style.marginLeft = offsetX + 'px';
+                roadScene.appendChild(c);
+            }
+        }
+
+        function updateSimulation(val) {
+            updateTraffic(val);
+            if (!isSystemRunning) return;
+            distDisplay.innerText = val;
+
+            if (val < 20) {
+                isHighTraffic = true;
+                fan.classList.remove('spinning-slow');
+                fan.classList.add('spinning-fast');
+                led.classList.add('led-on');
+                statusBadge.innerText = "AKTİF TEMİZLİK";
+                statusBadge.className = "status-badge bg-red";
+                fanPowerDisplay.innerText = "100%";
+                fanPowerDisplay.style.color = "#e74c3c";
+                fanPowerDisplay.style.fontWeight = "bold";
+                if(fan.dataset.mode !== 'fast') { createBubbles('fast'); fan.dataset.mode = 'fast'; }
+            } else {
+                isHighTraffic = false;
+                fan.classList.remove('spinning-fast');
+                fan.classList.add('spinning-slow');
+                led.classList.remove('led-on');
+                statusBadge.innerText = "RÖLANTİ";
+                statusBadge.className = "status-badge bg-green";
+                fanPowerDisplay.innerText = "30%";
+                fanPowerDisplay.style.color = "#333";
+                fanPowerDisplay.style.fontWeight = "normal";
+                if(fan.dataset.mode !== 'slow') { createBubbles('slow'); fan.dataset.mode = 'slow'; }
+            }
+        }
+
+        slider.oninput = function() { updateSimulation(parseInt(this.value)); }
+        
+        // Başlangıç Görünümü
+        updateTraffic(DEFAULT_DISTANCE);
+
+    </script>
+</body>
+</html>
